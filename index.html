@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fee Tracker</title>
+<style>
+:root{
+  --ink:#1F2A33;
+  --bg:#F4F6F5;
+  --green:#2E7D4F;
+  --red:#B23A3A;
+  --amber:#B8860B;
+  --card:#FFFFFF;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;line-height:1.5;padding:24px}
+h1{margin:0 0 4px;font-size:24px}
+.sub{color:#5a6670;font-size:14px;margin-bottom:24px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:28px}
+@media(max-width:700px){.cards{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:8px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card .label{font-size:13px;color:#5a6670;margin-bottom:6px}
+.card .value{font-size:26px;font-weight:700}
+.card.collected .value{color:var(--green)}
+.card.owing .value{color:var(--red)}
+.panel{background:var(--card);border-radius:8px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:28px}
+.panel h2{font-size:17px;margin:0 0 16px}
+.form-row{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:10px;align-items:end}
+@media(max-width:700px){.form-row{grid-template-columns:1fr}}
+.field label{display:block;font-size:13px;color:#5a6670;margin-bottom:5px}
+.field input{width:100%;padding:9px 10px;border:1px solid #cbd2d6;border-radius:5px;font-size:14px;font-family:inherit}
+.btn{background:var(--ink);color:#fff;border:none;padding:10px 18px;border-radius:5px;font-size:14px;cursor:pointer}
+.btn:hover{opacity:.9}
+.btn-outline{background: none;border: 1px solid var(--ink);padding: 9px 16px;border-radius: 5px;font-size: 13px;cursor: pointer;margin-left: 8px;}
+.btn-outline:hover{background: var(--ink);color: #fff;}
+.panel-head{display: flex;justify-content: space-between;align-items: center;margin-bottom: 16px;flex-wrap: wrap;gap: 10px;}
+.search-row{margin-bottom:14px}
+.search-row input{width:100%;max-width:320px;padding:9px 10px;border:1px solid #cbd2d6;border-radius:5px;font-size:14px;font-family:inherit}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #e3e7e9}
+th{color:#5a6670;font-weight:600;font-size:13px}
+.status{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600}
+.status.paid{background:#e3f3e8;color:var(--green)}
+.status.partial{background:#fdf0d8;color:var(--amber)}
+.status.unpaid{background:#fbe6e6;color:var(--red)}
+.del-btn{background:none;border:none;color:#b23a3a;cursor:pointer;font-size:13px}
+.empty-row td{text-align:center;color:#8a9199;padding:24px 8px}
+</style>
+</head>
+<body>
+
+<h1>Archivers fee tracker</h1>
+<div class="sub">Track who has paid, who owes, and how much.</div>
+
+<div class="cards">
+  <div class="card collected">
+    <div class="label">Total collected</div>
+    <div class="value" id="totalPaid">KES 0</div>
+  </div>
+  <div class="card owing">
+    <div class="label">Total outstanding</div>
+    <div class="value" id="totalOwed">KES 0</div>
+  </div>
+  <div class="card">
+    <div class="label">Students</div>
+    <div class="value" id="studentCount">0</div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Add a student</h2>
+  <div class="form-row">
+    <div class="field">
+      <label for="name">Student name</label>
+      <input type="text" id="name" placeholder="e.g. John Mwangi">
+    </div>
+    <div class="field">
+      <label for="total">Fee amount (KES)</label>
+      <input type="number" id="total" placeholder="15000">
+    </div>
+    <div class="field">
+      <label for="paid">Amount paid (KES)</label>
+      <input type="number" id="paid" placeholder="5000">
+    </div>
+    <button class="btn" id="addBtn">Add student</button>
+  </div>
+</div>
+
+<div class="panel-head">
+  <h2 style="margin: 0;">Students</h2>
+  <button class="btn-outline" id="exportBtn">Export to CSV</button>
+  <div class="search-row">
+    <input type="text" id="searchBox" placeholder="Search by student name...">
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Fee</th>
+        <th>Paid</th>
+        <th>Balance</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="studentRows">
+      <tr class="empty-row"><td colspan="6">No students added yet.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+let students = JSON.parse(localStorage.getItem('students') || '[]');
+let searchTerm = '';
+
+function save(){
+  localStorage.setItem('students', JSON.stringify(students));
+}
+
+function render(){
+  const filtered = students.filter(s => s.name.toLowerCase().includes(searchTerm.toLowerCase()));
+
+  const rows = document.getElementById('studentRows');
+  const totalPaidEl = document.getElementById('totalPaid');
+  const totalOwedEl = document.getElementById('totalOwed');
+  const countEl = document.getElementById('studentCount');
+
+  if(filtered.length === 0){
+    rows.innerHTML = '<tr class="empty-row"><td colspan="6">No matching students.</td></tr>';
+  } else {
+    rows.innerHTML = filtered.map((s) => {
+      const i = students.indexOf(s);
+      const balance = s.total - s.paid;
+      let statusClass, statusText;
+      if(balance <= 0){ statusClass='paid'; statusText='Paid'; }
+      else if(s.paid > 0){ statusClass='partial'; statusText='Partial'; }
+      else { statusClass='unpaid'; statusText='Unpaid'; }
+      return `<tr>
+        <td>${s.name}</td>
+        <td>KES ${s.total.toLocaleString()}</td>
+        <td>KES ${s.paid.toLocaleString()}</td>
+        <td>KES ${Math.max(balance,0).toLocaleString()}</td>
+        <td><span class="status ${statusClass}">${statusText}</span></td>
+        <td><button class="del-btn" data-i="${i}">Remove</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  const totalPaid = students.reduce((sum,s)=>sum+s.paid,0);
+  const totalOwed = students.reduce((sum,s)=>sum+Math.max(s.total-s.paid,0),0);
+  totalPaidEl.textContent = 'KES ' + totalPaid.toLocaleString();
+  totalOwedEl.textContent = 'KES ' + totalOwed.toLocaleString();
+  countEl.textContent = students.length;
+
+  document.querySelectorAll('.del-btn').forEach(btn=>{
+    btn.addEventListener('click', e=>{
+      students.splice(Number(e.target.dataset.i), 1);
+      save();
+      render();
+    });
+  });
+}
+
+render();
+
+document.getElementById('addBtn').addEventListener('click', () => {
+  const nameInput = document.getElementById('name');
+  const totalInput = document.getElementById('total');
+  const paidInput = document.getElementById('paid');
+
+  const name = nameInput.value.trim();
+  const total = Number(totalInput.value);
+  const paid = Number(paidInput.value) || 0;
+
+  if(!name || !total || total <= 0){
+    alert('Please enter a student name and a fee amount greater than 0.');
+    return;
+  }
+
+  students.push({ name, total, paid });
+  save();
+  render();
+
+  nameInput.value = '';
+  totalInput.value = '';
+  paidInput.value = '';
+  nameInput.focus();
+});
+
+document.getElementById('searchBox').addEventListener('input', e => {
+  searchTerm = e.target.value;
+  render();
+});
+document.getElementById('exportBtn').addEventListener('click', () =>{
+    if(students.length===0){
+        alert('No students to export yet.');
+        return;
+    }
+    let csv = 'Name,Fee,Paid,Balance,Status\n';
+    students.forEach(s => {
+        const balance = s.total- s.paid;
+        const status = balance <= 0? 'Paid' : (s.paid>0? 'Partial' : 'Unpaid');
+        csv += `"${s.name}",${s.total},${s.paid},${Math.max(balance,0)},${status}\n`;
+    });
+    const blob = new Blob([csv], {type: 'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'fee-tracker.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+});
+</script>
+
+</body>
+</html>
